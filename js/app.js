@@ -1,417 +1,594 @@
+// js/app.js
+
 // ================================================================
 // Section 1: Supabase Client Initialization
 // ================================================================
-
+// The supabase global object is made available by the CDN script
+// loaded in the head element of index.html.
 const { createClient } = supabase
 
-const SUPABASE_URL = "https://dkpdqsvqbuwmzptkndfj.supabase.co"
-const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_6QVAQttyKTRoYWjoteWhJA_LX_V0rhg"
+const SUPABASE_URL = 'https://dkpdqsvqbuwmzptkndfj.supabase.co'
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_6QVAQttyKTRoYWjoteWhJA_LX_V0rhg'
 
 const db = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY)
 
 // ================================================================
 // Section 2: Application State
 // ================================================================
-
+// currentProfileId holds the UUID of the profile currently shown
+// in the centre panel. It is null when no profile is selected.
+// Every operation that acts on the selected profile checks this
+// value before issuing a Supabase query.
 let currentProfileId = null
 
 // ================================================================
-// Section 3: Helper Functions (UI helpers)
+// Section 3: Helper Functions
 // ================================================================
 
-function setStatus(message,isError=false){
-
-const bar=document.getElementById("status-message")
-const footer=document.getElementById("status-bar")
-
-bar.textContent=message
-
-if(isError){
-footer.style.background="#6b1a1a"
-footer.style.color="#ffcccc"
-}
-else{
-footer.style.background="#f8f9fa"
-footer.style.color="#000"
+/**
+ * setStatus(message, isError)
+ * Displays a message in the status bar at the bottom of the page.
+ * When isError is true, the bar turns red to alert the user.
+ * When isError is false (default), the bar is blue.
+ */
+function setStatus(message, isError = false) {
+  const bar = document.getElementById('status-message')
+  const footer = document.getElementById('status-bar')
+  bar.textContent = message
+  footer.style.background = isError ? '#6b1a1a' : 'var(--clr-status-bg)'
+  footer.style.color = isError ? '#ffcccc' : 'var(--clr-status-text)'
 }
 
+/**
+ * clearCentrePanel()
+ * Resets the centre panel to its default empty state.
+ * Called after a profile is deleted or when a search returns no result.
+ */
+function clearCentrePanel() {
+  document.getElementById('profile-pic').src = 'resources/images/default.png'
+  document.getElementById('profile-name').textContent = 'No Profile Selected'
+  document.getElementById('profile-status').textContent = '--'
+  document.getElementById('profile-quote').textContent = '--'
+  document.getElementById('friends-list').innerHTML = ''
+  currentProfileId = null
 }
 
-// Clear center panel when no profile is selected
-function clearCentrePanel(){
+/**
+ * displayProfile(profile, friends)
+ * Renders a profile object and its friends array into the centre panel.
+ * profile: a row object from the profiles table.
+ * friends: an array of name strings resolved bidirectionally.
+ */
+function displayProfile(profile, friends = []) {
+  const pic = document.getElementById('profile-pic')
+  pic.src = profile.picture || 'resources/images/default.png'
+  pic.onerror = () => { pic.src = 'resources/images/default.png' }
 
-document.getElementById("profile-name").textContent="No Profile Selected"
-document.getElementById("profile-status").textContent="—"
-document.getElementById("profile-quote").textContent="—"
-document.getElementById("friends-list").innerHTML=""
-
-document.getElementById("profile-pic").src="resources/images/default.png"
-
-currentProfileId=null
-
+  document.getElementById('profile-name').textContent = profile.name
+  document.getElementById('profile-status').textContent = profile.status || '(no status)'
+  document.getElementById('profile-quote').textContent = profile.quote || '(no quote)'
+  currentProfileId = profile.id
+  renderFriendsList(friends)
+  setStatus(`Displaying ${profile.name}.`)
 }
 
-// Display profile info in center panel
-function displayProfile(profile){
-
-currentProfileId=profile.id
-
-document.getElementById("profile-name").textContent=profile.name
-document.getElementById("profile-status").textContent=profile.status || "—"
-document.getElementById("profile-quote").textContent=profile.quote || "—"
-
-document.getElementById("profile-pic").src=
-profile.picture || "resources/images/default.png"
-
-renderFriendsList(profile.friends)
-
-}
-
-// Render friend list
-function renderFriendsList(friendString){
-
-const box=document.getElementById("friends-list")
-box.innerHTML=""
-
-if(!friendString) return
-
-const friends=friendString.split(",")
-
-friends.forEach(friend=>{
-
-const div=document.createElement("div")
-div.textContent=friend.trim()
-box.appendChild(div)
-
-})
-
-}
-
-// ================================================================
-// Section 4: CRUD Functions (Profiles)
-// ================================================================
-
-// Load profiles into left panel
-async function loadProfileList(){
-
-try{
-
-const {data,error}=await db
-.from("profiles")
-.select("*")
-.order("name",{ascending:true})
-
-if(error) throw error
-
-const list=document.getElementById("profile-list")
-list.innerHTML=""
-
-data.forEach(profile=>{
-
-const div=document.createElement("div")
-
-div.className="profile-item"
-div.textContent=profile.name
-
-div.addEventListener("click",()=>{
-displayProfile(profile)
-})
-
-list.appendChild(div)
-
-})
-
-setStatus("Profiles loaded")
-
-}catch(err){
-
-setStatus("Error loading profiles",true)
-
-}
-
-}
-
-// Add new profile
-async function addProfile(){
-
-const name=document.getElementById("input-name").value.trim()
-
-if(!name){
-setStatus("Enter a name first",true)
-return
-}
-
-try{
-
-const {error}=await db
-.from("profiles")
-.insert([{name:name}])
-
-if(error) throw error
-
-document.getElementById("input-name").value=""
-
-setStatus("Profile added")
-
-loadProfileList()
-
-}catch(err){
-
-setStatus("Error adding profile",true)
-
-}
-
-}
-
-// Delete selected profile
-async function deleteProfile(){
-
-if(!currentProfileId){
-setStatus("Select a profile first",true)
-return
-}
-
-try{
-
-const {error}=await db
-.from("profiles")
-.delete()
-.eq("id",currentProfileId)
-
-if(error) throw error
-
-clearCentrePanel()
-loadProfileList()
-
-setStatus("Profile deleted")
-
-}catch(err){
-
-setStatus("Error deleting profile",true)
-
-}
-
-}
-
-// Change status
-async function changeStatus(){
-
-if(!currentProfileId){
-setStatus("Select a profile first",true)
-return
-}
-
-const newStatus=document.getElementById("input-status").value
-
-try{
-
-const {error}=await db
-.from("profiles")
-.update({status:newStatus})
-.eq("id",currentProfileId)
-
-if(error) throw error
-
-setStatus("Status updated")
-
-loadProfileList()
-
-}catch(err){
-
-setStatus("Error updating status",true)
-
-}
-
-}
-
-// Change picture
-async function changePicture(){
-
-if(!currentProfileId){
-setStatus("Select profile first",true)
-return
-}
-
-const pic=document.getElementById("input-picture").value
-
-try{
-
-const {error}=await db
-.from("profiles")
-.update({picture:pic})
-.eq("id",currentProfileId)
-
-if(error) throw error
-
-setStatus("Picture updated")
-
-loadProfileList()
-
-}catch(err){
-
-setStatus("Error updating picture",true)
-
-}
-
-}
-
-// Change quote
-async function changeQuote(){
-
-if(!currentProfileId){
-setStatus("Select profile first",true)
-return
-}
-
-const quote=document.getElementById("input-quote").value
-
-try{
-
-const {error}=await db
-.from("profiles")
-.update({quote:quote})
-.eq("id",currentProfileId)
-
-if(error) throw error
-
-setStatus("Quote updated")
-
-loadProfileList()
-
-}catch(err){
-
-setStatus("Error updating quote",true)
-
-}
-
+/**
+ * renderFriendsList(friends)
+ * Builds the friends list HTML inside the centre panel.
+ * friends: an array of name strings.
+ */
+function renderFriendsList(friends) {
+  const list = document.getElementById('friends-list')
+  list.innerHTML = ''
+  if (friends.length === 0) {
+    list.innerHTML = '<p class="empty-state">No friends yet.</p>'
+    return
+  }
+  friends.forEach(name => {
+    const div = document.createElement('div')
+    div.className = 'friend-entry'
+    div.textContent = name
+    list.appendChild(div)
+  })
 }
 
 // ================================================================
-// Section 5: Friend Management Functions
+// Section 4: CRUD Functions
 // ================================================================
 
-// Add friend
-async function addFriend(){
+/**
+ * loadProfileList()
+ * Fetches all profile ids and names from Supabase, sorted by name,
+ * and renders them as clickable rows in the left panel.
+ */
+async function loadProfileList() {
+  try {
+    const { data, error } = await db
+      .from('profiles')
+      .select('id, name')
+      .order('name', { ascending: true })
 
-if(!currentProfileId){
-setStatus("Select profile first",true)
-return
+    if (error) throw error
+
+    const container = document.getElementById('profile-list')
+    container.innerHTML = ''
+
+    if (data.length === 0) {
+      container.innerHTML = '<p class="text-muted small fst-italic p-2">No profiles found.</p>'
+      return
+    }
+
+    data.forEach(profile => {
+      const row = document.createElement('div')
+      row.className = 'profile-item'
+      row.dataset.id = profile.id
+
+      const span = document.createElement('span')
+      span.textContent = profile.name
+
+      row.appendChild(span)
+      row.addEventListener('click', () => selectProfile(profile.id))
+      container.appendChild(row)
+    })
+
+  } catch (err) {
+    setStatus(`Error loading profiles: ${err.message}`, true)
+  }
 }
 
-const friend=document.getElementById("input-friend").value.trim()
+/**
+ * selectProfile(profileId)
+ * Fetches the full profile data and friend list for the given UUID,
+ * highlights the matching item in the left panel list, and renders
+ * the profile in the centre panel.
+ */
+async function selectProfile(profileId) {
+  try {
+    // Highlight the active item in the profile list
+    document.querySelectorAll('#profile-list .profile-item')
+      .forEach(el => {
+        el.classList.toggle('active', el.dataset.id === profileId)
+      })
 
-if(!friend){
-setStatus("Enter friend name",true)
-return
+    // Fetch the full profile row by primary key
+    const { data: profile, error: profileError } = await db
+      .from('profiles')
+      .select('*')
+      .eq('id', profileId)
+      .single()
+
+    if (profileError) throw profileError
+
+    // Fetch friends bidirectionally: rows where profile appears on either side
+    const { data: friendRows, error: friendsError } = await db
+      .from('friends')
+      .select('profile_id, friend_id')
+      .or(`profile_id.eq.${profileId},friend_id.eq.${profileId}`)
+
+    if (friendsError) throw friendsError
+
+    // Collect the UUIDs of the other side of each friendship
+    const otherIds = friendRows.map(row =>
+      row.profile_id === profileId ? row.friend_id : row.profile_id
+    )
+
+    let friendNames = []
+    if (otherIds.length > 0) {
+      const { data: nameRows, error: nameError } = await db
+        .from('profiles')
+        .select('name')
+        .in('id', otherIds)
+        .order('name', { ascending: true })
+
+      if (nameError) throw nameError
+      friendNames = nameRows.map(r => r.name)
+    }
+
+    displayProfile(profile, friendNames)
+
+  } catch (err) {
+    setStatus(`Error selecting profile: ${err.message}`, true)
+  }
 }
 
-try{
+/**
+ * addProfile()
+ * Reads the name input, validates it is non-empty, inserts a new row
+ * into profiles, reloads the list, and selects the new profile.
+ * Handles the Postgres unique violation error (code 23505) separately
+ * to provide a specific message instead of a generic database error.
+ */
+async function addProfile() {
+  const nameInput = document.getElementById('input-name')
+  const name = nameInput.value.trim()
 
-const {data,error}=await db
-.from("profiles")
-.select("friends")
-.eq("id",currentProfileId)
-.single()
+  if (!name) {
+    setStatus('Error: Name field is empty. Please enter a name.', true)
+    return
+  }
 
-if(error) throw error
+  try {
+    const { data, error } = await db
+      .from('profiles')
+      .insert({ name })
+      .select()
+      .single()
 
-let currentFriends=data.friends || ""
+    if (error) {
+      // Postgres error code 23505 = unique_violation
+      if (error.code === '23505') {
+        setStatus(`Error: A profile named "${name}" already exists.`, true)
+      } else {
+        throw error
+      }
+      return
+    }
 
-let updated=currentFriends
-? currentFriends + "," + friend
-: friend
+    nameInput.value = ''
+    await loadProfileList()
+    await selectProfile(data.id)
+    setStatus(`Profile "${name}" created successfully.`)
 
-await db
-.from("profiles")
-.update({friends:updated})
-.eq("id",currentProfileId)
-
-setStatus("Friend added")
-
-loadProfileList()
-
-}catch(err){
-
-setStatus("Error adding friend",true)
-
+  } catch (err) {
+    setStatus(`Error adding profile: ${err.message}`, true)
+  }
 }
 
+/**
+ * lookUpProfile()
+ * Performs a case-insensitive partial name search using Supabase's
+ * ilike filter. Returns the first match and selects it in the centre panel.
+ */
+async function lookUpProfile() {
+  const query = document.getElementById('input-search').value.trim()
+
+  if (!query) {
+    setStatus('Error: Search field is empty. Please enter a name to search.', true)
+    return
+  }
+
+  try {
+    const { data, error } = await db
+      .from('profiles')
+      .select('id, name')
+      .ilike('name', `%${query}%`) // % wildcard = partial match
+      .order('name', { ascending: true })
+      .limit(1)
+
+    if (error) throw error
+
+    if (data.length === 0) {
+      setStatus(`No profile found matching "${query}".`, true)
+      clearCentrePanel()
+      return
+    }
+
+    await selectProfile(data[0].id)
+
+  } catch (err) {
+    setStatus(`Error looking up profile: ${err.message}`, true)
+  }
 }
 
-// Remove friend
-async function removeFriend(){
+/**
+ * deleteProfile()
+ * Deletes the currently selected profile from Supabase.
+ * The ON DELETE CASCADE constraint on the friends table
+ * automatically removes all friend rows referencing this profile.
+ */
+async function deleteProfile() {
+  if (!currentProfileId) {
+    setStatus('Error: No profile is selected. Click a profile in the list first.', true)
+    return
+  }
 
-if(!currentProfileId){
-setStatus("Select profile first",true)
-return
+  const name = document.getElementById('profile-name').textContent
+
+  // Optional: confirm before deleting
+  if (!window.confirm(`Delete the profile for "${name}"? This cannot be undone.`)) {
+    setStatus('Deletion cancelled.')
+    return
+  }
+
+  try {
+    const { error } = await db
+      .from('profiles')
+      .delete()
+      .eq('id', currentProfileId)
+
+    if (error) throw error
+
+    clearCentrePanel()
+    await loadProfileList()
+    setStatus(`Profile "${name}" deleted. Friend relationships removed automatically.`)
+
+  } catch (err) {
+    setStatus(`Error deleting profile: ${err.message}`, true)
+  }
 }
 
-const friend=document.getElementById("input-remove-friend").value.trim()
+/**
+ * changeStatus()
+ * Updates the status column for the current profile in Supabase
+ * and immediately reflects the change in the centre panel.
+ */
+async function changeStatus() {
+  if (!currentProfileId) {
+    setStatus('Error: No profile is selected.', true)
+    return
+  }
 
-if(!friend){
-setStatus("Enter friend name",true)
-return
+  const newStatus = document.getElementById('input-status').value.trim()
+
+  if (!newStatus) {
+    setStatus('Error: Status field is empty.', true)
+    return
+  }
+
+  try {
+    const { error } = await db
+      .from('profiles')
+      .update({ status: newStatus })
+      .eq('id', currentProfileId)
+
+    if (error) throw error
+
+    document.getElementById('profile-status').textContent = newStatus
+    document.getElementById('input-status').value = ''
+    setStatus('Status updated.')
+
+  } catch (err) {
+    setStatus(`Error updating status: ${err.message}`, true)
+  }
 }
 
-try{
+/**
+ * changeQuote()
+ * Updates the quote column for the current profile in Supabase
+ * and immediately reflects the change in the centre panel.
+ */
+async function changeQuote() {
+  if (!currentProfileId) {
+    setStatus('Error: No profile is selected.', true)
+    return
+  }
 
-const {data,error}=await db
-.from("profiles")
-.select("friends")
-.eq("id",currentProfileId)
-.single()
+  const newQuote = document.getElementById('input-quote').value.trim()
 
-if(error) throw error
+  if (!newQuote) {
+    setStatus('Error: Quote field is empty.', true)
+    return
+  }
 
-if(!data.friends) return
+  try {
+    const { error } = await db
+      .from('profiles')
+      .update({ quote: newQuote })
+      .eq('id', currentProfileId)
 
-let list=data.friends.split(",")
+    if (error) throw error
 
-list=list.filter(f=>f.trim()!=friend)
+    document.getElementById('profile-quote').textContent = newQuote
+    document.getElementById('input-quote').value = ''
+    setStatus('Quote updated.')
 
-let updated=list.join(",")
-
-await db
-.from("profiles")
-.update({friends:updated})
-.eq("id",currentProfileId)
-
-setStatus("Friend removed")
-
-loadProfileList()
-
-}catch(err){
-
-setStatus("Error removing friend",true)
-
+  } catch (err) {
+    setStatus(`Error updating quote: ${err.message}`, true)
+  }
 }
 
+/**
+ * changePicture()
+ * Updates the picture column with a new relative path and immediately
+ * changes the src attribute of the profile image element.
+ */
+async function changePicture() {
+  if (!currentProfileId) {
+    setStatus('Error: No profile is selected.', true)
+    return
+  }
+
+  const newPicture = document.getElementById('input-picture').value.trim()
+
+  if (!newPicture) {
+    setStatus('Error: Picture field is empty.', true)
+    return
+  }
+
+  try {
+    const { error } = await db
+      .from('profiles')
+      .update({ picture: newPicture })
+      .eq('id', currentProfileId)
+
+    if (error) throw error
+
+    document.getElementById('profile-pic').src = newPicture
+    document.getElementById('input-picture').value = ''
+    setStatus('Picture updated.')
+
+  } catch (err) {
+    setStatus(`Error updating picture: ${err.message}`, true)
+  }
+}
+
+// ================================================================
+// Section 5: Friends Management
+// ================================================================
+
+/**
+ * addFriend()
+ * Looks up the friend's profile by name, validates the relationship,
+ * and inserts a new row in the friends table.
+ */
+async function addFriend() {
+  if (!currentProfileId) {
+    setStatus('Error: No profile is selected.', true)
+    return
+  }
+
+  const friendName = document.getElementById('input-friend').value.trim()
+
+  if (!friendName) {
+    setStatus('Error: Friend name field is empty.', true)
+    return
+  }
+
+  try {
+    // Step 1: Resolve the friend's name to a UUID
+    const { data: found, error: findError } = await db
+      .from('profiles')
+      .select('id, name')
+      .ilike('name', friendName)
+      .limit(1)
+
+    if (findError) throw findError
+
+    if (found.length === 0) {
+      setStatus(`Error: No profile named "${friendName}" exists. Add that profile first.`, true)
+      return
+    }
+
+    const friendId = found[0].id
+
+    // Step 2: Prevent self-friendship
+    if (friendId === currentProfileId) {
+      setStatus('Error: A profile cannot be friends with itself.', true)
+      return
+    }
+
+    // Step 3: Insert the friendship row
+    const { error: insertError } = await db
+      .from('friends')
+      .insert({ profile_id: currentProfileId, friend_id: friendId })
+
+    if (insertError) {
+      if (insertError.code === '23505') {
+        setStatus(`"${found[0].name}" is already in the friends list.`, true)
+      } else {
+        throw insertError
+      }
+      return
+    }
+
+    document.getElementById('input-friend').value = ''
+    await selectProfile(currentProfileId) // re-render to show new friend
+    setStatus(`"${found[0].name}" added as a friend.`)
+
+  } catch (err) {
+    setStatus(`Error adding friend: ${err.message}`, true)
+  }
+}
+
+/**
+ * removeFriend()
+ * Looks up the friend's profile by name and deletes the friendship row.
+ * Deletes both directions: profile_id/friend_id and friend_id/profile_id.
+ */
+async function removeFriend() {
+  if (!currentProfileId) {
+    setStatus('Error: No profile is selected.', true)
+    return
+  }
+
+  const friendName = document.getElementById('input-remove-friend').value.trim()
+
+  if (!friendName) {
+    setStatus('Error: Friend name field is empty.', true)
+    return
+  }
+
+  try {
+    // Resolve the name to a UUID
+    const { data: found, error: findError } = await db
+      .from('profiles')
+      .select('id, name')
+      .ilike('name', friendName)
+      .limit(1)
+
+    if (findError) throw findError
+
+    if (found.length === 0) {
+      setStatus(`Error: No profile named "${friendName}" exists.`, true)
+      return
+    }
+
+    const friendId = found[0].id
+
+    // Delete the canonical row (stored with LEAST/GREATEST normalization)
+    // Try both directions since either could be the stored row
+    const { error: e1 } = await db
+      .from('friends')
+      .delete()
+      .eq('profile_id', currentProfileId)
+      .eq('friend_id', friendId)
+
+    const { error: e2 } = await db
+      .from('friends')
+      .delete()
+      .eq('profile_id', friendId)
+      .eq('friend_id', currentProfileId)
+
+    if (e1 && e2) throw e1
+
+    document.getElementById('input-remove-friend').value = ''
+    await selectProfile(currentProfileId) // re-render to reflect removal
+    setStatus(`"${found[0].name}" removed from friends list.`)
+
+  } catch (err) {
+    setStatus(`Error removing friend: ${err.message}`, true)
+  }
 }
 
 // ================================================================
 // Section 6: Event Listener Setup
 // ================================================================
+document.addEventListener('DOMContentLoaded', async () => {
 
-document.addEventListener("DOMContentLoaded",()=>{
+  // ── Left panel buttons ─────────────────────────────────────────
+  document.getElementById('btn-add')
+    .addEventListener('click', addProfile)
 
-document.getElementById("btn-add")
-.addEventListener("click",addProfile)
+  document.getElementById('btn-lookup')
+    .addEventListener('click', lookUpProfile)
 
-document.getElementById("btn-delete")
-.addEventListener("click",deleteProfile)
+  document.getElementById('btn-delete')
+    .addEventListener('click', deleteProfile)
 
-document.getElementById("btn-status")
-.addEventListener("click",changeStatus)
+  // ── Right panel buttons ────────────────────────────────────────
+  document.getElementById('btn-status')
+    .addEventListener('click', changeStatus)
 
-document.getElementById("btn-picture")
-.addEventListener("click",changePicture)
+  document.getElementById('btn-quote')
+    .addEventListener('click', changeQuote)
 
-document.getElementById("btn-add-friend")
-.addEventListener("click",addFriend)
+  document.getElementById('btn-picture')
+    .addEventListener('click', changePicture)
 
-document.getElementById("btn-remove-friend")
-.addEventListener("click",removeFriend)
+  document.getElementById('btn-add-friend')
+    .addEventListener('click', addFriend)
 
-loadProfileList()
+  document.getElementById('btn-remove-friend')
+    .addEventListener('click', removeFriend)
 
+  // ── Enter key shortcuts ────────────────────────────────────────
+  // Pressing Enter in the name field triggers Add Profile
+  document.getElementById('input-name')
+    .addEventListener('keydown', e => { if (e.key === 'Enter') addProfile() })
+
+  // Pressing Enter in the search field triggers Look Up
+  document.getElementById('input-search')
+    .addEventListener('keydown', e => { if (e.key === 'Enter') lookUpProfile() })
+
+  // Pressing Enter in the status field triggers Change Status
+  document.getElementById('input-status')
+    .addEventListener('keydown', e => { if (e.key === 'Enter') changeStatus() })
+
+  // Pressing Enter in the quote field triggers Change Quote
+  document.getElementById('input-quote')
+    .addEventListener('keydown', e => { if (e.key === 'Enter') changeQuote() })
+
+  // ── Initial data load ──────────────────────────────────────────
+  await loadProfileList()
+  setStatus('Ready. Select a profile from the list or add a new one.')
 })
