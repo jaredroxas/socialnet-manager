@@ -1,0 +1,76 @@
+body{
+font-family:'DM Sans',sans-serif;
+background:#f5f6f8;
+margin:0;
+}
+
+#app-header{
+text-align:center;
+background:white;
+padding:12px;
+border-bottom:1px solid #ddd;
+}
+
+#app-title{
+font-family:'Source Serif 4',serif;
+font-weight:700;
+margin:0;
+}
+
+.sn-panel{
+background:white;
+padding:15px;
+border-radius:8px;
+box-shadow:0 2px 4px rgba(0,0,0,0.05);
+height:100%;
+}
+
+.panel-title{
+font-weight:600;
+color:#2a5bd7;
+border-bottom:1px solid #e5e5e5;
+padding-bottom:5px;
+margin-bottom:10px;
+}
+
+.profile-thumb{
+width:120px;
+height:120px;
+border-radius:50%;
+object-fit:cover;
+margin-bottom:10px;
+}
+
+.profile-list-box{
+border:1px solid #ddd;
+height:220px;
+overflow-y:auto;
+padding:6px;
+}
+
+.profile-item{
+padding:6px;
+border-bottom:1px solid #eee;
+cursor:pointer;
+}
+
+.profile-item:hover
+
+.sn-textbox{
+border:1px solid #ddd;
+background:#fafafa;
+padding:8px;
+text-align:left;
+}
+
+.sn-textbox--tall{
+height:150px;
+overflow-y:auto;
+}
+
+#status-bar{
+border-top:1px solid #ddd;
+background:white;
+padding:8px;
+font-size:14px;
+}
