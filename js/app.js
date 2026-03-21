@@ -552,10 +552,8 @@ async function removeFriend() {
 
 /**
  * uploadAvatar()
- * Sends the selected image file to the /api/upload-avatar serverless function
- * via a multipart POST. The server compresses it with sharp, uploads it to
- * Vercel Blob, and returns the public URL. That URL is then saved to
- * profiles.picture in Supabase and displayed immediately.
+ * Uploads the selected image file directly to Supabase Storage (avatars bucket),
+ * then saves the returned public URL to profiles.picture.
  */
 async function uploadAvatar() {
   if (!currentProfileId) {
@@ -571,30 +569,38 @@ async function uploadAvatar() {
     return
   }
 
+  const ALLOWED = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp'])
+  if (!ALLOWED.has(file.type)) {
+    setStatus('Error: Unsupported file type. Use JPEG, PNG, GIF, or WebP.', true)
+    return
+  }
+
+  if (file.size > 10 * 1024 * 1024) {
+    setStatus('Error: File too large. Maximum size is 10 MB.', true)
+    return
+  }
+
   try {
     setStatus('Uploading image...')
 
-    // Build the multipart payload — the server reads the field named "file"
-    const formData = new FormData()
-    formData.append('file', file)
+    // Build a unique storage path: avatars/<profileId>_<timestamp>.<ext>
+    const ext = file.name.split('.').pop().toLowerCase()
+    const storagePath = `${currentProfileId}_${Date.now()}.${ext}`
 
-    // POST to the Vercel serverless function
-    const response = await fetch('/api/upload-avatar', {
-      method: 'POST',
-      body: formData,
-      // Do NOT set Content-Type manually; the browser sets it with the boundary
-    })
+    const { error: uploadError } = await db.storage
+      .from('avatars')
+      .upload(storagePath, file, { upsert: true, contentType: file.type })
 
-    const result = await response.json()
+    if (uploadError) throw uploadError
 
-    if (!response.ok) {
-      setStatus(`Error: ${result.error || 'Upload failed.'}`, true)
-      return
-    }
+    // Get the public URL for the uploaded file
+    const { data: urlData } = db.storage
+      .from('avatars')
+      .getPublicUrl(storagePath)
 
-    const publicUrl = result.url
+    const publicUrl = urlData.publicUrl
 
-    // Save the returned public URL to the profiles table
+    // Save the public URL to the profiles table
     const { error: updateError } = await db
       .from('profiles')
       .update({ picture: publicUrl })
@@ -610,7 +616,7 @@ async function uploadAvatar() {
     document.getElementById('input-avatar-filename').value = ''
 
     await loadProfileList() // refresh thumbnails in left panel
-    setStatus(`Avatar uploaded successfully. (${result.sizeKB} KB WebP)`)
+    setStatus('Avatar uploaded and profile picture updated.')
 
   } catch (err) {
     setStatus(`Error uploading avatar: ${err.message}`, true)
