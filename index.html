@@ -120,12 +120,23 @@
               <button id="btn-quote" class="btn btn-secondary btn-sm">Change</button>
             </div>
 
-            <!-- Change Picture -->
-            <label class="form-label fw-semibold small">Change Picture</label>
-            <div class="input-group mb-3">
+            <!-- Change Picture (path) -->
+            <label class="form-label fw-semibold small">Change Picture (URL / Path)</label>
+            <div class="input-group mb-2">
               <input type="text" id="input-picture" class="form-control form-control-sm"
                      placeholder="e.g. resources/images/ada.png">
               <button id="btn-picture" class="btn btn-secondary btn-sm">Update</button>
+            </div>
+
+            <!-- Upload Picture from device -->
+            <label class="form-label fw-semibold small">Upload Picture from Device</label>
+            <div class="input-group mb-3">
+              <!-- Hidden file input; triggered by the button below -->
+              <input type="file" id="input-avatar-file" accept="image/*" style="display:none">
+              <input type="text" id="input-avatar-filename" class="form-control form-control-sm"
+                     placeholder="No file chosen" readonly>
+              <button id="btn-avatar-pick" class="btn btn-outline-secondary btn-sm">Browse</button>
+              <button id="btn-avatar-upload" class="btn btn-primary btn-sm">Upload</button>
             </div>
 
             <!-- Add Friend -->

@@ -87,6 +87,20 @@ html, body {
   min-height: 0;
 }
 
+/* Small circular thumbnail in left panel list rows */
+.list-thumb {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 2px solid #c8cdd8;
+}
+
+.profile-item.active .list-thumb {
+  border-color: rgba(255, 255, 255, 0.6);
+}
+
 /* Individual profile row in left panel */
 .profile-item {
   display: flex;

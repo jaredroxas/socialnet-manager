@@ -105,7 +105,7 @@ async function loadProfileList() {
   try {
     const { data, error } = await db
       .from('profiles')
-      .select('id, name')
+      .select('id, name, picture')
       .order('name', { ascending: true })
 
     if (error) throw error
@@ -123,9 +123,17 @@ async function loadProfileList() {
       row.className = 'profile-item'
       row.dataset.id = profile.id
 
+      // Small circular thumbnail beside the name
+      const thumb = document.createElement('img')
+      thumb.className = 'list-thumb'
+      thumb.src = profile.picture || 'resources/images/default.png'
+      thumb.alt = profile.name
+      thumb.onerror = () => { thumb.src = 'resources/images/default.png' }
+
       const span = document.createElement('span')
       span.textContent = profile.name
 
+      row.appendChild(thumb)
       row.appendChild(span)
       row.addEventListener('click', () => selectProfile(profile.id))
       container.appendChild(row)
@@ -405,6 +413,7 @@ async function changePicture() {
 
     document.getElementById('profile-pic').src = newPicture
     document.getElementById('input-picture').value = ''
+    await loadProfileList() // refresh thumbnails in left panel
     setStatus('Picture updated.')
 
   } catch (err) {
@@ -540,6 +549,75 @@ async function removeFriend() {
   }
 }
 
+
+/**
+ * uploadAvatar()
+ * Sends the selected image file to the /api/upload-avatar serverless function
+ * via a multipart POST. The server compresses it with sharp, uploads it to
+ * Vercel Blob, and returns the public URL. That URL is then saved to
+ * profiles.picture in Supabase and displayed immediately.
+ */
+async function uploadAvatar() {
+  if (!currentProfileId) {
+    setStatus('Error: No profile is selected.', true)
+    return
+  }
+
+  const fileInput = document.getElementById('input-avatar-file')
+  const file = fileInput.files[0]
+
+  if (!file) {
+    setStatus('Error: No file chosen. Click Browse to select an image.', true)
+    return
+  }
+
+  try {
+    setStatus('Uploading image...')
+
+    // Build the multipart payload — the server reads the field named "file"
+    const formData = new FormData()
+    formData.append('file', file)
+
+    // POST to the Vercel serverless function
+    const response = await fetch('/api/upload-avatar', {
+      method: 'POST',
+      body: formData,
+      // Do NOT set Content-Type manually; the browser sets it with the boundary
+    })
+
+    const result = await response.json()
+
+    if (!response.ok) {
+      setStatus(`Error: ${result.error || 'Upload failed.'}`, true)
+      return
+    }
+
+    const publicUrl = result.url
+
+    // Save the returned public URL to the profiles table
+    const { error: updateError } = await db
+      .from('profiles')
+      .update({ picture: publicUrl })
+      .eq('id', currentProfileId)
+
+    if (updateError) throw updateError
+
+    // Update the centre panel image immediately
+    document.getElementById('profile-pic').src = publicUrl
+
+    // Reset the file input UI
+    fileInput.value = ''
+    document.getElementById('input-avatar-filename').value = ''
+
+    await loadProfileList() // refresh thumbnails in left panel
+    setStatus(`Avatar uploaded successfully. (${result.sizeKB} KB WebP)`)
+
+  } catch (err) {
+    setStatus(`Error uploading avatar: ${err.message}`, true)
+  }
+}
+
+
 // ================================================================
 // Section 6: Event Listener Setup
 // ================================================================
@@ -570,6 +648,21 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   document.getElementById('btn-remove-friend')
     .addEventListener('click', removeFriend)
+
+  // ── Avatar upload ──────────────────────────────────────────────
+  // Browse button opens the hidden file input
+  document.getElementById('btn-avatar-pick')
+    .addEventListener('click', () => document.getElementById('input-avatar-file').click())
+
+  // Show chosen filename in the readonly text box
+  document.getElementById('input-avatar-file')
+    .addEventListener('change', e => {
+      const f = e.target.files[0]
+      document.getElementById('input-avatar-filename').value = f ? f.name : ''
+    })
+
+  document.getElementById('btn-avatar-upload')
+    .addEventListener('click', uploadAvatar)
 
   // ── Enter key shortcuts ────────────────────────────────────────
   // Pressing Enter in the name field triggers Add Profile
